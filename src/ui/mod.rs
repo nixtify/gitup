@@ -158,6 +158,28 @@ pub fn run() -> ExitCode {
     application.run_with_args::<&str>(&[]).into()
 }
 
+/// GTK reserves room for letters as they are without hinting, but draws them hinted, which can make them a pixel
+/// taller. That pixel is cut off, or stays behind when the text changes. Without hinting both are the same.
+fn whole_letters(settings: &gtk::Settings) {
+    settings.set_gtk_xft_antialias(1);
+    settings.set_gtk_xft_hinting(0);
+    settings.set_gtk_xft_hintstyle(Some("hintnone"));
+    settings.set_gtk_hint_font_metrics(false);
+    // GTK 4.16 and later ignore the settings above unless told otherwise.
+    choose(settings, "gtk-font-rendering", "manual");
+}
+
+/// Sets a setting that only newer versions of GTK have. Says whether this one has it.
+fn choose(settings: &gtk::Settings, name: &str, choice: &str) -> bool {
+    let value = settings
+        .find_property(name)
+        .and_then(|property| glib::EnumClass::with_type(property.value_type())?.to_value_by_nick(choice));
+    if let Some(value) = &value {
+        settings.set_property_from_value(name, value);
+    }
+    value.is_some()
+}
+
 impl App {
     fn new(application: &gtk::Application) -> Rc<Self> {
         let (settings, problem) = match Settings::load() {
@@ -187,6 +209,7 @@ impl App {
         if let Some(settings) = gtk::Settings::default() {
             // A fixed base, so that desktop themes cannot fight with the style sheet.
             settings.set_gtk_theme_name(Some("Default"));
+            whole_letters(&settings);
         }
         if let Some(display) = gdk::Display::default() {
             // Above the user's gtk.css, which Noctalia fills with rules for other programs.
@@ -242,14 +265,9 @@ impl App {
         let palette = &theme.palette;
         if let Some(settings) = gtk::Settings::default() {
             // Dialogs that GTK brings along choose their own colors. New versions have a better name for it.
-            let name = "gtk-interface-color-scheme";
-            let scheme = settings.find_property(name).and_then(|property| {
-                let scheme = if palette.is_dark() { "dark" } else { "light" };
-                glib::EnumClass::with_type(property.value_type())?.to_value_by_nick(scheme)
-            });
-            match scheme {
-                Some(scheme) => settings.set_property_from_value(name, &scheme),
-                None => settings.set_gtk_application_prefer_dark_theme(palette.is_dark()),
+            let scheme = if palette.is_dark() { "dark" } else { "light" };
+            if !choose(&settings, "gtk-interface-color-scheme", scheme) {
+                settings.set_gtk_application_prefer_dark_theme(palette.is_dark());
             }
         }
         for (name, color) in [
