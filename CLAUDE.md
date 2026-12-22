@@ -42,4 +42,5 @@ packaging/build.sh   # .deb and AppImage, on Ubuntu 24.04
 
 ## Release
 
-Raise the version in `Cargo.toml`, `Cargo.lock` and `data/*.metainfo.xml`, commit, and push a tag such as `v0.2.0`.
+Raise the version in `Cargo.toml`, `Cargo.lock` and `data/*.metainfo.xml`, push to `main`, and run the workflow
+"Packages" by hand. It creates the tag and the release.
