@@ -131,7 +131,6 @@ pub fn card(spacing: f32) -> gtk::Box {
 
 /// A setting: what it is on the left, the control on the right.
 pub fn setting(title: &str, description: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let row = line(16.0);
     let words = column(2.0);
     words.set_hexpand(true);
     words.set_valign(Align::Center);
@@ -139,10 +138,38 @@ pub fn setting(title: &str, description: &str, control: &impl IsA<gtk::Widget>) 
     if !description.is_empty() {
         words.append(&paragraph(description, &["caption"]));
     }
-    row.append(&words);
+    beside(&words, control)
+}
+
+/// Text with its controls on the right, or below it where there is not enough room.
+pub fn beside(words: &gtk::Box, control: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let row = line(16.0);
+    row.add_css_class("beside");
+    row.append(words);
     control.set_valign(Align::Center);
     row.append(control);
+    set_narrow(row.upcast_ref(), crate::ui::narrow());
     row
+}
+
+/// Adapts everything inside a widget to the room there is.
+pub fn set_narrow(widget: &gtk::Widget, narrow: bool) {
+    // A switch is small enough to stay where it is.
+    if widget.has_css_class("beside")
+        && let Some(row) = widget.downcast_ref::<gtk::Box>()
+        && let Some(control) = row.last_child()
+        && !control.is::<gtk::Switch>()
+    {
+        row.set_orientation(if narrow { Orientation::Vertical } else { Orientation::Horizontal });
+        row.set_spacing(px(if narrow { 8.0 } else { 16.0 }));
+        control.set_halign(if narrow { Align::Start } else { Align::Fill });
+        return;
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        set_narrow(&current, narrow);
+        child = current.next_sibling();
+    }
 }
 
 pub fn toggle(active: bool, changed: impl Fn(bool) + 'static) -> gtk::Switch {

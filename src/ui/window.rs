@@ -7,14 +7,29 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use super::{
     App, Page, Step, Task, overview, repositories, settings, sheets, versions,
-    widgets::{button, column, icon, icon_button, label, line, px, scrolled},
+    widgets::{button, column, icon, icon_button, label, line, px, scrolled, set_narrow},
 };
 use crate::{config::WindowMode, theme::Theme};
 
+/// Below this width at 100%, the sidebar shows symbols only.
+const COMPACT: f32 = 820.0;
+/// Below this width at 100%, a page puts controls below their text.
+const NARROW: f32 = 600.0;
+/// The window can be made this small at 100%, so that it fits into half or a third of a monitor.
+const LEAST: (f32, f32) = (520.0, 380.0);
+
+struct Sheet {
+    layer: gtk::Overlay,
+    content: gtk::Widget,
+    width: f32,
+}
+
 pub struct View {
     pub window: gtk::ApplicationWindow,
+    /// What this window is. The setting may already say something else.
+    is_overlay: bool,
     overlay: gtk::Overlay,
-    panel: gtk::Box,
+    panel: gtk::ScrolledWindow,
     sidebar: gtk::Box,
     stack: gtk::Stack,
     pages: Vec<(Page, gtk::Box)>,
@@ -24,7 +39,7 @@ pub struct View {
     step: gtk::Button,
     pub overview: overview::Live,
     /// Sheets that are open, the topmost last.
-    sheets: std::cell::RefCell<Vec<gtk::Widget>>,
+    sheets: std::cell::RefCell<Vec<Sheet>>,
 }
 
 /// Interface size for a monitor. Large ones get larger text, but not proportionally so: they are
@@ -105,9 +120,9 @@ impl App {
             .title("gitup")
             .css_classes(["gitup", if is_overlay { "overlay" } else { "plain" }])
             .build();
-        let panel = gtk::Box::builder().css_classes(["panel"]).overflow(gtk::Overflow::Hidden).build();
+        let frame = gtk::Box::default();
         let (sidebar, navigation, account, check, step) = self.sidebar(is_overlay);
-        panel.append(&sidebar);
+        frame.append(&sidebar);
 
         let live = overview::build(self);
         let stack = gtk::Stack::builder().hexpand(true).vexpand(true).vhomogeneous(false).build();
@@ -123,7 +138,16 @@ impl App {
             stack.add_named(&scrolled(&content), Some(page.name()));
             pages.push((page, content));
         }
-        panel.append(&stack);
+        frame.append(&stack);
+        // GTK takes the smallest window size from the widgets as they are now, and would never let the window
+        // become small enough for them to adapt. A scroller in between hides that size. It never scrolls.
+        let panel = gtk::ScrolledWindow::builder()
+            .css_classes(["panel"])
+            .overflow(gtk::Overflow::Hidden)
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::External)
+            .child(&frame)
+            .build();
 
         let overlay = gtk::Overlay::new();
         if is_overlay {
@@ -149,6 +173,7 @@ impl App {
             panel.set_size_request(width, height);
             overlay.add_overlay(&panel);
         } else {
+            panel.set_size_request(px(LEAST.0), px(LEAST.1));
             window.set_default_size(width, height);
             // Keeps rounded corners and resize borders without a bar at the top.
             window.set_titlebar(Some(&gtk::Box::builder().visible(false).build()));
@@ -171,16 +196,17 @@ impl App {
             move |window| {
                 let Some(surface) = window.surface() else { return };
                 let app = Rc::clone(&app);
-                surface.connect_layout(move |_, width, height| {
+                surface.connect_layout(move |_, _, _| {
                     let app = Rc::clone(&app);
                     // Sizes must not change in the middle of a layout.
-                    glib::idle_add_local_once(move || app.fit(is_overlay, width, height));
+                    glib::idle_add_local_once(move || app.fit());
                 });
             }
         ));
 
         self.view.replace(Some(View {
             window,
+            is_overlay,
             overlay,
             panel,
             sidebar,
@@ -197,14 +223,21 @@ impl App {
         self.refresh();
     }
 
-    /// Adapts to the real size of the surface, which for the overlay is the whole monitor.
-    fn fit(self: &Rc<Self>, is_overlay: bool, width: i32, height: i32) {
+    /// Adapts to the real size of the window, which for the overlay is the whole monitor.
+    fn fit(self: &Rc<Self>) {
+        let height;
         let rescale = {
             let view = self.view.borrow();
             let Some(view) = &*view else { return };
-            let monitor = if is_overlay { height } else { monitor_size(Some(&view.window)).1 };
+            // Not the size of the surface, because that includes the invisible border around the window.
+            let width = view.window.width();
+            height = view.window.height();
+            if width == 0 || height == 0 {
+                return;
+            }
+            let monitor = if view.is_overlay { height } else { monitor_size(Some(&view.window)).1 };
             let wanted = wanted_scale(self.settings.borrow().ui.scale, &self.theme.borrow(), monitor);
-            let inner = if is_overlay {
+            let inner = if view.is_overlay {
                 let (width, height) = panel_size(width, height, wanted);
                 if (view.panel.width_request(), view.panel.height_request()) != (width, height) {
                     view.panel.set_size_request(width, height);
@@ -213,18 +246,31 @@ impl App {
             } else {
                 width
             };
-            set_compact(&view.sidebar, (inner as f32) < 820.0 * wanted);
+            let compact = (inner as f32) < COMPACT * wanted;
+            set_compact(&view.sidebar, compact);
+            let narrow = ((inner - sidebar_width(compact)) as f32) < NARROW * wanted;
+            if super::NARROW.replace(narrow) != narrow || narrow != view.stack.has_css_class("narrow") {
+                if narrow {
+                    view.stack.add_css_class("narrow")
+                } else {
+                    view.stack.remove_css_class("narrow")
+                }
+                set_narrow(view.stack.upcast_ref(), narrow);
+            }
+            for sheet in &*view.sheets.borrow() {
+                sheet.content.set_width_request(px(sheet.width).min(inner - px(32.0)));
+            }
             (wanted - super::scale()).abs() > 0.02
         };
         if rescale {
             // Another monitor than expected. Spacing and icons are fixed when widgets are made.
-            self.rebuild_at(is_overlay, height);
+            self.rebuild_at(height);
         }
     }
 
-    fn rebuild_at(self: &Rc<Self>, is_overlay: bool, height: i32) {
+    fn rebuild_at(self: &Rc<Self>, height: i32) {
         let monitor = match &*self.view.borrow() {
-            Some(view) if !is_overlay => monitor_size(Some(&view.window)).1,
+            Some(view) if !view.is_overlay => monitor_size(Some(&view.window)).1,
             _ => height,
         };
         self.set_scale(wanted_scale(self.settings.borrow().ui.scale, &self.theme.borrow(), monitor));
@@ -384,10 +430,10 @@ impl App {
     }
 
     /// Shows something on top of the panel.
-    pub(super) fn open_sheet(self: &Rc<Self>, content: &impl IsA<gtk::Widget>) {
+    pub(super) fn open_sheet(self: &Rc<Self>, content: &impl IsA<gtk::Widget>, width: f32) {
         let view = self.view.borrow();
         let Some(view) = &*view else { return };
-        let sheet = gtk::Overlay::new();
+        let layer = gtk::Overlay::new();
         let scrim = gtk::Box::builder().css_classes(["scrim"]).build();
         let click = gtk::GestureClick::new();
         let app = Rc::clone(self);
@@ -395,14 +441,15 @@ impl App {
             app.close_sheet();
         });
         scrim.add_controller(click);
-        sheet.set_child(Some(&scrim));
+        layer.set_child(Some(&scrim));
         content.set_halign(Align::Center);
         content.set_valign(Align::Center);
-        sheet.add_overlay(content);
-        sheet.set_measure_overlay(content, false);
-        view.overlay.add_overlay(&sheet);
+        content.set_width_request(px(width).min(view.panel.width() - px(32.0)));
+        layer.add_overlay(content);
+        layer.set_measure_overlay(content, false);
+        view.overlay.add_overlay(&layer);
         content.child_focus(gtk::DirectionType::TabForward);
-        view.sheets.borrow_mut().push(sheet.upcast());
+        view.sheets.borrow_mut().push(Sheet { layer, content: content.clone().upcast(), width });
     }
 
     /// Closes the topmost sheet and says whether there was one.
@@ -411,7 +458,7 @@ impl App {
         let Some(view) = &*view else { return false };
         let sheet = view.sheets.borrow_mut().pop();
         if let Some(sheet) = &sheet {
-            view.overlay.remove_overlay(sheet);
+            view.overlay.remove_overlay(&sheet.layer);
         }
         sheet.is_some()
     }
@@ -469,6 +516,10 @@ fn set_action(button: &gtk::Button, symbol: Option<&str>, text: &str) {
     }
 }
 
+fn sidebar_width(compact: bool) -> i32 {
+    px(if compact { 60.0 } else { 224.0 })
+}
+
 /// Shows only the symbols where there is not enough room for words.
 fn set_compact(sidebar: &gtk::Box, compact: bool) {
     fn visit(widget: &gtk::Widget, compact: bool) {
@@ -495,7 +546,7 @@ fn set_compact(sidebar: &gtk::Box, compact: bool) {
     } else {
         sidebar.remove_css_class("compact")
     }
-    sidebar.set_width_request(px(if compact { 60.0 } else { 224.0 }));
+    sidebar.set_width_request(sidebar_width(compact));
     visit(sidebar.upcast_ref(), compact);
 }
 

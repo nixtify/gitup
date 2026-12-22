@@ -76,6 +76,8 @@ button.nav:checked {{ background: {primary}; color: {on_primary}; }}
 .segments button:first-child {{ border-radius: {r_md} 0 0 {r_md}; margin-left: 0; }}
 .segments button:last-child {{ border-radius: 0 {r_md} {r_md} 0; }}
 
+.narrow .segments button {{ padding: 0 {space_s}; font-size: {caption}; }}
+
 switch {{
   background: {outline}; border: 1px solid {outline}; border-radius: {track}; outline: none;
   min-width: {switch_width}; min-height: {switch_height}; box-shadow: none; padding: 0;

@@ -7,7 +7,7 @@ use jiff::tz::TimeZone;
 
 use super::{
     App, Done, Headline, Task, sheets,
-    widgets::{background, button, card, clear, column, icon_button, label, line, paragraph},
+    widgets::{background, beside, button, card, clear, column, icon_button, label, line, paragraph},
 };
 use crate::{
     backup::{self, Event, Level, store, store::Version},
@@ -44,7 +44,6 @@ pub fn fill(app: &Rc<App>, content: &gtk::Box) {
 fn entry(app: &Rc<App>, version: &Version) -> gtk::Box {
     let manifest = &version.manifest;
     let entry = card(10.0);
-    let row = line(12.0);
     let words = column(2.0);
     words.set_hexpand(true);
     words.append(&label(&format!("Version {}", manifest.version), &["heading"]));
@@ -72,7 +71,7 @@ fn entry(app: &Rc<App>, version: &Version) -> gtk::Box {
         .into(),
     );
     words.append(&paragraph(&facts.join("  ·  "), &["caption"]));
-    row.append(&words);
+    let row = line(12.0);
 
     let (opened, path) = (Rc::clone(app), version.path.clone());
     row.append(&icon_button("folder", "Open folder", move || opened.open_folder(&path)));
@@ -90,7 +89,7 @@ fn entry(app: &Rc<App>, version: &Version) -> gtk::Box {
     for button in [verify_button, delete_button, restore_button] {
         button.set_sensitive(!app.is_running());
     }
-    entry.append(&row);
+    entry.append(&beside(&words, &row));
     entry
 }
 

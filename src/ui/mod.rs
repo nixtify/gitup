@@ -41,11 +41,17 @@ const LOG_LINES: i32 = 5000;
 
 thread_local! {
     static SCALE: Cell<f32> = const { Cell::new(1.0) };
+    static NARROW: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The interface size that widgets are being built for.
 pub fn scale() -> f32 {
     SCALE.get()
+}
+
+/// Whether pages have too little room for text and its controls side by side.
+pub fn narrow() -> bool {
+    NARROW.get()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

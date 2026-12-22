@@ -27,10 +27,9 @@ use crate::{
 
 const TOKEN_URL: &str = "https://github.com/settings/tokens/new?scopes=repo,read:org&description=gitup";
 
-fn sheet(title: &str, width: f32) -> gtk::Box {
+fn sheet(title: &str) -> gtk::Box {
     let sheet = column(14.0);
     sheet.add_css_class("sheet");
-    sheet.set_size_request(px(width), -1);
     sheet.append(&label(title, &["heading"]));
     sheet
 }
@@ -51,7 +50,7 @@ fn cancel_button(app: &Rc<App>) -> gtk::Button {
 }
 
 pub fn confirm(app: &Rc<App>, title: &str, text: &str, action: &str, confirmed: impl Fn() + 'static) {
-    let sheet = sheet(title, 380.0);
+    let sheet = sheet(title);
     sheet.append(&paragraph(text, &["dim"]));
     let row = buttons(&sheet);
     row.append(&cancel_button(app));
@@ -60,7 +59,7 @@ pub fn confirm(app: &Rc<App>, title: &str, text: &str, action: &str, confirmed: 
         closing.close_sheet();
         confirmed();
     }));
-    app.open_sheet(&sheet);
+    app.open_sheet(&sheet, 380.0);
 }
 
 // Signing in
@@ -69,14 +68,14 @@ pub fn confirm(app: &Rc<App>, title: &str, text: &str, action: &str, confirmed: 
 type ComeBack = Rc<RefCell<Option<Box<dyn FnOnce()>>>>;
 
 pub fn sign_in(app: &Rc<App>) {
-    let sheet = sheet("Sign in to GitHub", 440.0);
+    let sheet = sheet("Sign in to GitHub");
     let body = column(14.0);
     sheet.append(&body);
     let cancel = Cancel::default();
     let stopping = cancel.clone();
     sheet.connect_unrealize(move |_| stopping.cancel());
     offer(app, &body, &cancel, None);
-    app.open_sheet(&sheet);
+    app.open_sheet(&sheet, 440.0);
 }
 
 fn offer(app: &Rc<App>, body: &gtk::Box, cancel: &Cancel, problem: Option<&str>) {
@@ -241,7 +240,7 @@ pub fn choose_destination(app: &Rc<App>) {
     let app = Rc::clone(app);
     // A sleeping drive or a lost network share can take its time.
     background(drives, move |drives| {
-        let sheet = sheet("Where should backups go?", 480.0);
+        let sheet = sheet("Where should backups go?");
         let list = column(8.0);
         let home = paths::home().join("Backups/gitup");
         list.append(&place(&app, "folder", &paths::display(&home), "In your home folder", home));
@@ -270,7 +269,7 @@ pub fn choose_destination(app: &Rc<App>) {
                 app.set_destination(&path);
             });
         }));
-        app.open_sheet(&sheet);
+        app.open_sheet(&sheet, 480.0);
     });
 }
 
@@ -295,7 +294,7 @@ fn place(app: &Rc<App>, symbol: &str, title: &str, text: &str, path: PathBuf) ->
 // Restoring
 
 pub fn restore(app: &Rc<App>, version: &Version) {
-    let sheet = sheet(&format!("Restore from version {}", version.manifest.version), 480.0);
+    let sheet = sheet(&format!("Restore from version {}", version.manifest.version));
     sheet.append(&paragraph(
         "Each repository becomes an ordinary working folder. Nothing is overwritten and nothing is sent to GitHub.",
         &["dim"],
@@ -342,7 +341,7 @@ pub fn restore(app: &Rc<App>, version: &Version) {
         });
     }
     row.append(&go);
-    app.open_sheet(&sheet);
+    app.open_sheet(&sheet, 480.0);
 }
 
 // Other programs
