@@ -1,0 +1,30 @@
+[package]
+name = "gitup"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Back up your GitHub repositories, version by version"
+license = "MIT"
+repository = "https://github.com/nixtify/gitup"
+authors = ["nixtify"]
+
+[dependencies]
+anyhow = "1"
+async-channel = "2"
+clap = { version = "4", features = ["derive"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+gtk4-layer-shell = "0.9"
+jiff = { version = "1", features = ["serde"] }
+rustix = { version = "1", features = ["fs", "process"] }
+secret-service = { version = "6", features = ["rt-default", "crypto-rust"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+signal-hook = "0.4.6"
+toml = "1"
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier", "gzip", "json"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[profile.release]
+lto = "thin"
+strip = true

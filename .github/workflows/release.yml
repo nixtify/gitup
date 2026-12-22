@@ -1,0 +1,31 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare the tag with the version
+        run: grep --line-regexp --fixed-strings "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: packaging/dependencies.sh
+      - run: rustup toolchain install stable --profile minimal
+      - run: packaging/build.sh
+      - name: Try the packages
+        run: |
+          sudo apt-get install --yes ./dist/*.deb
+          gitup --version
+          cp dist/*.AppImage "$RUNNER_TEMP/gitup" && APPIMAGE_EXTRACT_AND_RUN=1 "$RUNNER_TEMP/gitup" --version
+      - run: cd dist && sha256sum -- *.deb *.AppImage > SHA256SUMS
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          files: dist/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

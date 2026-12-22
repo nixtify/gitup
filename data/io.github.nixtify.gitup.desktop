@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=gitup
+GenericName=GitHub Backup
+Comment=Back up your GitHub repositories, version by version
+Exec=gitup
+Icon=io.github.nixtify.gitup
+Terminal=false
+Categories=Utility;Archiving;
+Keywords=GitHub;Git;Backup;Repository;Archive;
+StartupNotify=true
+StartupWMClass=io.github.nixtify.gitup

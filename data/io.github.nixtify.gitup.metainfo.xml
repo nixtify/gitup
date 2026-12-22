@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nixtify.gitup</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>gitup</name>
+  <summary>Back up your GitHub repositories, version by version</summary>
+  <description>
+    <p>gitup saves your GitHub repositories to a folder or drive of your choice. Every backup is a complete version of its own, while everything that has not changed is stored only once.</p>
+  </description>
+  <launchable type="desktop-id">io.github.nixtify.gitup.desktop</launchable>
+  <url type="homepage">https://github.com/nixtify/gitup</url>
+  <url type="bugtracker">https://github.com/nixtify/gitup/issues</url>
+  <developer id="io.github.nixtify">
+    <name>nixtify</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-22"/>
+  </releases>
+</component>
